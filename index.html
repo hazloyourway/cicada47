@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CICADA 47</title>
+    <meta name="description" content="CICADA 47 - El ciclo continúa">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Courier New', monospace;
+            color: #00ff00;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #scanlines {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.15),
+                rgba(0, 0, 0, 0.15) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        #container {
+            text-align: center;
+            z-index: 10;
+            padding: 20px;
+            max-width: 90vw;
+        }
+
+        #title {
+            font-size: clamp(2rem, 8vw, 6rem);
+            letter-spacing: 0.5rem;
+            text-shadow: 0 0 20px #00ff00, 0 0 40px #00ff00;
+            margin-bottom: 3rem;
+            animation: flicker 3s infinite alternate;
+        }
+
+        #countdown-display {
+            font-size: clamp(3rem, 12vw, 8rem);
+            font-weight: bold;
+            text-shadow: 0 0 30px #00ff00;
+            margin: 2rem 0;
+            letter-spacing: 0.2rem;
+        }
+
+        #message {
+            font-size: clamp(1rem, 3vw, 2rem);
+            margin-top: 3rem;
+            line-height: 1.8;
+            opacity: 0;
+            transition: opacity 2s ease-in;
+            min-height: 200px;
+        }
+
+        #submessage {
+            font-size: clamp(0.8rem, 2vw, 1.2rem);
+            margin-top: 2rem;
+            opacity: 0.7;
+            color: #00dd00;
+        }
+
+        .glitch {
+            animation: glitch 0.3s infinite;
+        }
+
+        .fade-in {
+            opacity: 1 !important;
+        }
+
+        @keyframes flicker {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.95; }
+            51% { opacity: 1; }
+            52% { opacity: 0.9; }
+            53% { opacity: 1; }
+        }
+
+        @keyframes glitch {
+            0% { transform: translate(0); }
+            20% { transform: translate(-3px, 3px); filter: hue-rotate(90deg); }
+            40% { transform: translate(-3px, -3px); }
+            60% { transform: translate(3px, 3px); filter: hue-rotate(-90deg); }
+            80% { transform: translate(3px, -3px); }
+            100% { transform: translate(0); filter: hue-rotate(0deg); }
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .cursor {
+            animation: pulse 1s infinite;
+        }
+
+        @media (max-width: 768px) {
+            #title {
+                letter-spacing: 0.3rem;
+                margin-bottom: 2rem;
+            }
+            
+            #countdown-display {
+                letter-spacing: 0.1rem;
+                margin: 1.5rem 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="scanlines"></div>
+    
+    <div id="container">
+        <div id="title">CICADA 47</div>
+        <div id="countdown-display">INICIALIZANDO...</div>
+        <div id="message"></div>
+        <div id="submessage"></div>
+    </div>
+
+    <script>
+        // Fecha objetivo: 24 de enero 2026, 19:00 (fecha del último short en español)
+        const targetDate = new Date('2026-01-24T19:00:00').getTime();
+        let countdownEnded = false;
+        let messageIndex = 0;
+        
+        // Detectar información del usuario (sin permisos)
+        const userInfo = {
+            time: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+            date: new Date().toLocaleDateString('es-ES'),
+            browser: navigator.userAgent.includes('Chrome') ? 'Chrome' : 
+                     navigator.userAgent.includes('Firefox') ? 'Firefox' : 
+                     navigator.userAgent.includes('Safari') ? 'Safari' : 'desconocido',
+            platform: navigator.platform,
+            language: navigator.language,
+            screenRes: `${screen.width}x${screen.height}`,
+            visitCount: parseInt(localStorage.getItem('cicada47_visits') || '0') + 1,
+            coordinates: null
+        };
+        
+        // Guardar visita
+        localStorage.setItem('cicada47_visits', userInfo.visitCount);
+        
+        // Intentar obtener geolocalización si ya está autorizada (sin pedir permiso)
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    userInfo.coordinates = {
+                        lat: position.coords.latitude.toFixed(6),
+                        lon: position.coords.longitude.toFixed(6)
+                    };
+                },
+                function(error) {
+                    // Silenciosamente no hacer nada si no hay permiso
+                },
+                { timeout: 5000, maximumAge: 0 }
+            );
+        }
+        
+        // Función para generar array de mensajes (puede incluir coordenadas)
+        function getEndMessages() {
+            const messages = [
+                {
+                    main: `ACCESO REGISTRADO<br><span class="cursor">█</span>`,
+                    sub: `Visita #${userInfo.visitCount} • ${userInfo.date} ${userInfo.time}`
+                },
+                {
+                    main: `DISPOSITIVO IDENTIFICADO<br><span class="cursor">█</span>`,
+                    sub: `${userInfo.browser} • ${userInfo.platform} • ${userInfo.screenRes}`
+                }
+            ];
+            
+            // Si tenemos coordenadas, añadir mensaje de ubicación
+            if (userInfo.coordinates) {
+                messages.push({
+                    main: `COORDENADAS REGISTRADAS<br><span class="cursor">█</span>`,
+                    sub: `${userInfo.coordinates.lat}<br>${userInfo.coordinates.lon}`
+                });
+            }
+            
+            messages.push(
+                {
+                    main: `PUBLICACIÓN PROGRAMADA<br><br>1 AÑO RESTANTE<br><span class="cursor">█</span>`,
+                    sub: `14 / 01 / 2027`
+                },
+                {
+                    main: `CINCUENTA NOMBRES<br>EN LA LISTA<br><span class="cursor">█</span>`,
+                    sub: `¿ESTÁ EL TUYO?`
+                },
+                {
+                    main: `EL CICLO<br>CONTINÚA<br><span class="cursor">█</span>`,
+                    sub: `CICADA 47 • 2027`
+                }
+            );
+            
+            const endMessages = getEndMessages();
+            
+            return messages;
+        }
+
+        function updateCountdown() {
+            const now = new Date().getTime();
+            const distance = targetDate - now;
+            
+            if (distance < 0 && !countdownEnded) {
+                countdownEnded = true;
+                showEndSequence();
+                return;
+            }
+            
+            const hours = Math.floor(distance / (1000 * 60 * 60));
+            const minutes = Math.floor((distance % (1000 * 60 * 60)) / (1000 * 60));
+            const seconds = Math.floor((distance % (1000 * 60)) / 1000);
+            
+            document.getElementById('countdown-display').textContent = 
+                `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function showEndSequence() {
+            document.getElementById('countdown-display').textContent = '00:00:00';
+            
+            // Añadir efecto glitch al título
+            document.getElementById('title').classList.add('glitch');
+            
+            // Mostrar mensajes en secuencia
+            setTimeout(() => showNextMessage(), 2000);
+        }
+
+        function showNextMessage() {
+            if (messageIndex >= endMessages.length) {
+                messageIndex = 0; // Reiniciar ciclo
+            }
+            
+            const msg = endMessages[messageIndex];
+            const messageEl = document.getElementById('message');
+            const submessageEl = document.getElementById('submessage');
+            
+            // Fade out
+            messageEl.classList.remove('fade-in');
+            submessageEl.classList.remove('fade-in');
+            
+            setTimeout(() => {
+                // Cambiar contenido
+                messageEl.innerHTML = msg.main;
+                submessageEl.innerHTML = msg.sub;
+                
+                // Fade in
+                messageEl.classList.add('fade-in');
+                submessageEl.classList.add('fade-in');
+                
+                messageIndex++;
+                
+                // Siguiente mensaje en 5 segundos
+                setTimeout(() => showNextMessage(), 5000);
+            }, 500);
+        }
+
+        // Iniciar countdown
+        setInterval(updateCountdown, 1000);
+        updateCountdown();
+
+        // Easter egg: presionar "47" en el teclado
+        let keySequence = '';
+        document.addEventListener('keypress', (e) => {
+            keySequence += e.key;
+            if (keySequence.includes('47')) {
+                document.getElementById('submessage').innerHTML = 
+                    `<span class="glitch">CÓDIGO ACEPTADO • ESPERANDO INSTRUCCIONES</span>`;
+                keySequence = '';
+            }
+            if (keySequence.length > 10) keySequence = '';
+        });
+    </script>
+</body>
+</html>
